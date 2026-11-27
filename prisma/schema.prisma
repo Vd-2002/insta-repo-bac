@@ -1,0 +1,623 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+enum LeadStatus {
+  NEW_LEAD
+  FOLLOW_UP
+  PRICING_SHARED
+  QUOTATION_SENT
+  MEETING_SCHEDULED
+  MEETING_DONE
+  DEAL_DONE
+  LOST
+  ARCHIVED
+}
+
+enum LeadSource {
+  INSTAGRAM
+  MANUAL
+  WEBSITE
+  REFERRAL
+  OTHER
+}
+
+enum OpportunityStage {
+  NEW_OPPORTUNITY
+  FOLLOW_UP
+  QUOTATION_SENT
+  UNDER_DISCUSSION
+  ACCEPTED
+  REJECTED
+}
+
+enum FollowUpStatus {
+  PENDING
+  COMPLETED
+  CANCELLED
+  RESCHEDULED
+}
+
+enum QuotationStatus {
+  DRAFT
+  SENT
+  VIEWED
+  RESPONDED
+  ACCEPTED
+  REJECTED
+  EXPIRED
+}
+
+enum QuotationResponseStatus {
+  NONE
+  NO_RESPONSE
+  RESPONDED
+}
+
+enum MeetingStatus {
+  SCHEDULED
+  COMPLETED
+  CANCELLED
+  RESCHEDULED
+}
+
+enum MeetingType {
+  ONLINE
+  IN_PERSON
+  PHONE
+}
+
+enum MeetingOutcome {
+  INTERESTED
+  NEGOTIATION
+  NEED_CHANGES
+  FOLLOW_UP_REQUIRED
+  NOT_INTERESTED
+  DEAL_WON
+  DEAL_LOST
+}
+
+enum DealStatus {
+  WON
+  LOST
+}
+
+enum PaymentStatus {
+  PENDING
+  PARTIAL
+  PAID
+}
+
+enum MessageDirection {
+  INBOUND
+  OUTBOUND
+}
+
+enum MessageStatus {
+  DRAFT
+  SENT
+  DELIVERED
+  SEEN
+  FAILED
+  UNAVAILABLE
+}
+
+model User {
+  id                String             @id @default(cuid())
+  name              String
+  email             String             @unique
+  passwordHash      String
+  role              String             @default("USER")
+  currency          String             @default("INR")
+  timezone          String             @default("Asia/Kolkata")
+  notificationPrefs Json?
+  createdAt         DateTime           @default(now())
+  updatedAt         DateTime           @updatedAt
+
+  instagramAccounts InstagramAccount[]
+  companies         Company[]
+  contacts          Contact[]
+  services          Service[]
+  leads             Lead[]
+  leadActivities    LeadActivity[]
+  conversations     Conversation[]
+  messages          Message[]
+  followUps         FollowUp[]
+  pricings          Pricing[]
+  quotations        Quotation[]
+  meetings          Meeting[]
+  opportunities     Opportunity[]
+  deals             Deal[]
+  notifications     Notification[]
+  templates         Template[]
+  tags              Tag[]
+  activityLogs      ActivityLog[]
+}
+
+model InstagramAccount {
+  id                   String         @id @default(cuid())
+  userId               String
+  user                 User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  igUserId             String
+  username             String
+  name                 String?
+  profilePictureUrl    String?
+  encryptedAccessToken String         @db.Text
+  tokenIv              String?
+  tokenAuthTag         String?
+  tokenExpiresAt       DateTime?
+  accountType          String?        @default("BUSINESS")
+  status               String         @default("CONNECTED")
+  connectedAt          DateTime       @default(now())
+  lastSyncAt           DateTime?
+  createdAt            DateTime       @default(now())
+  updatedAt            DateTime       @updatedAt
+
+  conversations        Conversation[]
+
+  @@unique([userId, igUserId])
+  @@index([userId])
+  @@index([igUserId])
+}
+
+model Company {
+  id           String        @id @default(cuid())
+  userId       String
+  user         User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name         String
+  website      String?
+  industry     String?
+  size         String?
+  notes        String?       @db.Text
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+  deletedAt    DateTime?
+
+  contacts     Contact[]
+  leads        Lead[]
+  quotations   Quotation[]
+  meetings     Meeting[]
+  opportunities Opportunity[]
+  deals        Deal[]
+
+  @@index([userId])
+  @@index([userId, name])
+}
+
+model Contact {
+  id                  String        @id @default(cuid())
+  userId              String
+  user                User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  companyId           String?
+  company             Company?      @relation(fields: [companyId], references: [id], onDelete: SetNull)
+  name                String
+  instagramUsername   String?
+  instagramUserId     String?
+  instagramProfileUrl String?
+  email               String?
+  phone               String?
+  isCustomer          Boolean       @default(false)
+  customerSince       DateTime?
+  notes               String?       @db.Text
+  createdAt           DateTime      @default(now())
+  updatedAt           DateTime      @updatedAt
+  deletedAt           DateTime?
+
+  leads               Lead[]
+  conversations       Conversation[]
+  followUps           FollowUp[]
+  pricings            Pricing[]
+  quotations          Quotation[]
+  meetings            Meeting[]
+  opportunities       Opportunity[]
+  deals               Deal[]
+  tags                ContactTag[]
+  activityLogs        ActivityLog[]
+
+  @@index([userId])
+  @@index([userId, instagramUsername])
+  @@index([userId, isCustomer])
+  @@index([companyId])
+}
+
+model Service {
+  id            String        @id @default(cuid())
+  userId        String
+  user          User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name          String
+  description   String?       @db.Text
+  defaultPrice  Decimal       @default(0) @db.Decimal(12, 2)
+  currency      String        @default("INR")
+  isActive      Boolean       @default(true)
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+
+  leads         Lead[]
+  opportunities Opportunity[]
+
+  @@index([userId])
+}
+
+model Lead {
+  id              String         @id @default(cuid())
+  userId          String
+  user            User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  contactId       String
+  contact         Contact        @relation(fields: [contactId], references: [id], onDelete: Cascade)
+  companyId       String?
+  company         Company?       @relation(fields: [companyId], references: [id], onDelete: SetNull)
+  serviceId       String?
+  service         Service?       @relation(fields: [serviceId], references: [id], onDelete: SetNull)
+  title           String?
+  status          LeadStatus     @default(NEW_LEAD)
+  source          LeadSource     @default(INSTAGRAM)
+  industry        String?
+  estimatedValue  Decimal?       @db.Decimal(12, 2)
+  currency        String         @default("INR")
+  notes           String?        @db.Text
+  lastContactedAt DateTime?
+  nextFollowUpAt  DateTime?
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
+  deletedAt       DateTime?
+
+  activities      LeadActivity[]
+  followUps       FollowUp[]
+  pricings        Pricing[]
+  quotations      Quotation[]
+  meetings        Meeting[]
+  deals           Deal[]
+  activityLogs    ActivityLog[]
+
+  @@index([userId])
+  @@index([userId, status])
+  @@index([contactId])
+  @@index([companyId])
+}
+
+model LeadActivity {
+  id          String   @id @default(cuid())
+  userId      String
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  leadId      String
+  lead        Lead     @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  type        String
+  title       String
+  description String?  @db.Text
+  metadata    Json?
+  createdAt   DateTime @default(now())
+
+  @@index([userId])
+  @@index([leadId])
+}
+
+model Conversation {
+  id                 String            @id @default(cuid())
+  userId             String
+  user               User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  contactId          String
+  contact            Contact           @relation(fields: [contactId], references: [id], onDelete: Cascade)
+  instagramAccountId String?
+  instagramAccount   InstagramAccount? @relation(fields: [instagramAccountId], references: [id], onDelete: SetNull)
+  externalThreadId   String?
+  subject            String?
+  status             String            @default("OPEN")
+  unreadCount        Int               @default(0)
+  lastMessageAt      DateTime?
+  lastMessagePreview String?           @db.VarChar(500)
+  createdAt          DateTime          @default(now())
+  updatedAt          DateTime          @updatedAt
+
+  messages           Message[]
+  pricings           Pricing[]
+
+  @@index([userId])
+  @@index([contactId])
+  @@index([userId, lastMessageAt])
+  @@index([externalThreadId])
+}
+
+model Message {
+  id                String           @id @default(cuid())
+  userId            String
+  user              User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  conversationId    String
+  conversation      Conversation     @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  externalMessageId String?
+  direction         MessageDirection @default(OUTBOUND)
+  senderName        String?
+  body              String           @db.Text
+  status            MessageStatus    @default(SENT)
+  statusNote        String?
+  sentAt            DateTime         @default(now())
+  createdAt         DateTime         @default(now())
+
+  @@unique([conversationId, externalMessageId])
+  @@index([userId])
+  @@index([conversationId, sentAt])
+}
+
+model FollowUp {
+  id            String         @id @default(cuid())
+  userId        String
+  user          User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  contactId     String
+  contact       Contact        @relation(fields: [contactId], references: [id], onDelete: Cascade)
+  leadId        String?
+  lead          Lead?          @relation(fields: [leadId], references: [id], onDelete: SetNull)
+  opportunityId String?
+  opportunity   Opportunity?   @relation(fields: [opportunityId], references: [id], onDelete: SetNull)
+  title         String
+  notes         String?        @db.Text
+  dueAt         DateTime
+  status        FollowUpStatus @default(PENDING)
+  completedAt   DateTime?
+  reminderSent  Boolean        @default(false)
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+
+  @@index([userId])
+  @@index([userId, status, dueAt])
+  @@index([contactId])
+  @@index([leadId])
+  @@index([opportunityId])
+}
+
+model Pricing {
+  id             String        @id @default(cuid())
+  userId         String
+  user           User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  contactId      String
+  contact        Contact       @relation(fields: [contactId], references: [id], onDelete: Cascade)
+  leadId         String?
+  lead           Lead?         @relation(fields: [leadId], references: [id], onDelete: SetNull)
+  opportunityId  String?
+  opportunity    Opportunity?  @relation(fields: [opportunityId], references: [id], onDelete: SetNull)
+  conversationId String?
+  conversation   Conversation? @relation(fields: [conversationId], references: [id], onDelete: SetNull)
+  serviceName    String
+  amount         Decimal       @db.Decimal(12, 2)
+  currency       String        @default("INR")
+  notes          String?       @db.Text
+  sharedAt       DateTime      @default(now())
+  createdAt      DateTime      @default(now())
+
+  @@index([userId])
+  @@index([contactId])
+  @@index([leadId])
+  @@index([opportunityId])
+}
+
+model Quotation {
+  id              String                  @id @default(cuid())
+  userId          String
+  user            User                    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  contactId       String
+  contact         Contact                 @relation(fields: [contactId], references: [id], onDelete: Cascade)
+  companyId       String?
+  company         Company?                @relation(fields: [companyId], references: [id], onDelete: SetNull)
+  leadId          String?
+  lead            Lead?                   @relation(fields: [leadId], references: [id], onDelete: SetNull)
+  opportunityId   String?
+  opportunity     Opportunity?            @relation(fields: [opportunityId], references: [id], onDelete: SetNull)
+  quotationNumber String
+  serviceName     String
+  description     String?                 @db.Text
+  subtotal        Decimal                 @default(0) @db.Decimal(12, 2)
+  discount        Decimal                 @default(0) @db.Decimal(12, 2)
+  tax             Decimal                 @default(0) @db.Decimal(12, 2)
+  total           Decimal                 @default(0) @db.Decimal(12, 2)
+  currency        String                  @default("INR")
+  status          QuotationStatus         @default(DRAFT)
+  responseStatus  QuotationResponseStatus @default(NONE)
+  validUntil      DateTime?
+  notes           String?                 @db.Text
+  terms           String?                 @db.Text
+  sentAt          DateTime?
+  responseAt      DateTime?
+  createdAt       DateTime                @default(now())
+  updatedAt       DateTime                @updatedAt
+  deletedAt       DateTime?
+
+  items           QuotationItem[]
+
+  @@unique([userId, quotationNumber])
+  @@index([userId])
+  @@index([userId, status])
+  @@index([contactId])
+  @@index([leadId])
+  @@index([opportunityId])
+}
+
+model QuotationItem {
+  id          String    @id @default(cuid())
+  quotationId String
+  quotation   Quotation @relation(fields: [quotationId], references: [id], onDelete: Cascade)
+  title       String
+  description String?   @db.Text
+  quantity    Int       @default(1)
+  unitPrice   Decimal   @db.Decimal(12, 2)
+  total       Decimal   @db.Decimal(12, 2)
+
+  @@index([quotationId])
+}
+
+model Meeting {
+  id              String          @id @default(cuid())
+  userId          String
+  user            User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  contactId       String
+  contact         Contact         @relation(fields: [contactId], references: [id], onDelete: Cascade)
+  companyId       String?
+  company         Company?        @relation(fields: [companyId], references: [id], onDelete: SetNull)
+  leadId          String?
+  lead            Lead?           @relation(fields: [leadId], references: [id], onDelete: SetNull)
+  opportunityId   String?
+  opportunity     Opportunity?    @relation(fields: [opportunityId], references: [id], onDelete: SetNull)
+  title           String
+  scheduledAt     DateTime
+  durationMinutes Int             @default(30)
+  meetingType     MeetingType     @default(ONLINE)
+  meetingLink     String?
+  location        String?
+  notes           String?         @db.Text
+  status          MeetingStatus   @default(SCHEDULED)
+  outcome         MeetingOutcome?
+  reminderSent    Boolean         @default(false)
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
+
+  @@index([userId])
+  @@index([userId, scheduledAt])
+  @@index([contactId])
+  @@index([leadId])
+  @@index([opportunityId])
+}
+
+model Opportunity {
+  id                String           @id @default(cuid())
+  userId            String
+  user              User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  contactId         String
+  contact           Contact          @relation(fields: [contactId], references: [id], onDelete: Cascade)
+  companyId         String?
+  company           Company?         @relation(fields: [companyId], references: [id], onDelete: SetNull)
+  serviceId         String?
+  service           Service?         @relation(fields: [serviceId], references: [id], onDelete: SetNull)
+  title             String
+  serviceName       String
+  estimatedValue    Decimal          @default(0) @db.Decimal(12, 2)
+  currency          String           @default("INR")
+  stage             OpportunityStage @default(NEW_OPPORTUNITY)
+  notes             String?          @db.Text
+  expectedCloseDate DateTime?
+  createdAt         DateTime         @default(now())
+  updatedAt         DateTime         @updatedAt
+  deletedAt         DateTime?
+
+  followUps         FollowUp[]
+  pricings          Pricing[]
+  quotations        Quotation[]
+  meetings          Meeting[]
+  deals             Deal[]
+  activityLogs      ActivityLog[]
+
+  @@index([userId])
+  @@index([userId, stage])
+  @@index([contactId])
+}
+
+model Deal {
+  id            String        @id @default(cuid())
+  userId        String
+  user          User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  contactId     String
+  contact       Contact       @relation(fields: [contactId], references: [id], onDelete: Cascade)
+  companyId     String?
+  company       Company?      @relation(fields: [companyId], references: [id], onDelete: SetNull)
+  leadId        String?
+  lead          Lead?         @relation(fields: [leadId], references: [id], onDelete: SetNull)
+  opportunityId String?
+  opportunity   Opportunity?  @relation(fields: [opportunityId], references: [id], onDelete: SetNull)
+  title         String
+  serviceName   String
+  dealValue     Decimal       @db.Decimal(12, 2)
+  currency      String        @default("INR")
+  status        DealStatus    @default(WON)
+  paymentStatus PaymentStatus @default(PENDING)
+  closedAt      DateTime      @default(now())
+  notes         String?       @db.Text
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+
+  @@index([userId])
+  @@index([userId, status])
+  @@index([contactId])
+}
+
+model Notification {
+  id         String    @id @default(cuid())
+  userId     String
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  type       String
+  title      String
+  message    String    @db.Text
+  entityType String?
+  entityId   String?
+  isRead     Boolean   @default(false)
+  readAt     DateTime?
+  createdAt  DateTime  @default(now())
+
+  @@index([userId, isRead])
+  @@index([userId, createdAt])
+}
+
+model Template {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name      String
+  category  String   @default("OUTREACH")
+  body      String   @db.Text
+  variables Json?
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([userId])
+}
+
+model Tag {
+  id        String       @id @default(cuid())
+  userId    String
+  user      User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name      String
+  color     String       @default("#6366f1")
+  createdAt DateTime     @default(now())
+
+  contacts  ContactTag[]
+
+  @@unique([userId, name])
+  @@index([userId])
+}
+
+model ContactTag {
+  contactId String
+  contact   Contact  @relation(fields: [contactId], references: [id], onDelete: Cascade)
+  tagId     String
+  tag       Tag      @relation(fields: [tagId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  @@id([contactId, tagId])
+  @@index([tagId])
+}
+
+model ActivityLog {
+  id            String       @id @default(cuid())
+  userId        String
+  user          User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  entityType    String
+  entityId      String
+  contactId     String?
+  contact       Contact?     @relation(fields: [contactId], references: [id], onDelete: SetNull)
+  leadId        String?
+  lead          Lead?        @relation(fields: [leadId], references: [id], onDelete: SetNull)
+  opportunityId String?
+  opportunity   Opportunity? @relation(fields: [opportunityId], references: [id], onDelete: SetNull)
+  action        String
+  title         String
+  description   String?      @db.Text
+  metadata      Json?
+  createdAt     DateTime     @default(now())
+
+  @@index([userId, createdAt])
+  @@index([contactId])
+  @@index([leadId])
+  @@index([opportunityId])
+}
+
